@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Marrow Isle — a survival game</title>
+<style>
+  :root {
+    --parchment: #e8d5a8;
+    --parchment-dark: #c9b183;
+    --wood: #5d4126;
+    --wood-dark: #3d2a17;
+    --ink: #2b1d10;
+    --red: #c0392b;
+    --gold: #f0b429;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #101820; overflow: hidden; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: var(--ink); }
+  #wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: #1c2b1a; image-rendering: auto; }
+  /* ---------- HUD ---------- */
+  .panel {
+    background: linear-gradient(180deg, #efe0b4, #dcc48f);
+    border: 3px solid var(--wood);
+    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.25);
+  }
+  #hud { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #hud.on { display: block; }
+  #hudTop { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: flex-start; }
+  #vitals { padding: 8px 12px; min-width: 250px; }
+  #hearts { font-size: 22px; letter-spacing: 2px; line-height: 1; color: var(--red); text-shadow: 0 1px 0 #7a1f14; }
+  #hearts .dim { color: #8a7a5c; text-shadow: none; }
+  #hungerRow { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; font-weight: bold; }
+  #hungerBar { flex: 1; height: 12px; background: #6b5636; border: 2px solid var(--wood-dark); border-radius: 6px; overflow: hidden; }
+  #hungerFill { height: 100%; width: 100%; background: linear-gradient(90deg, #e67e22, #f0b429); transition: width .3s; }
+  #dayBox { margin: 0 auto; padding: 6px 18px; text-align: center; }
+  #dayLabel { font-size: 19px; font-weight: bold; letter-spacing: 1px; }
+  #phaseLabel { font-size: 13px; font-style: italic; color: #6b4d24; }
+  #clockBar { width: 170px; height: 7px; margin: 5px auto 0; background: #6b5636; border: 1px solid var(--wood-dark); border-radius: 4px; overflow: hidden; }
+  #clockFill { height: 100%; background: linear-gradient(90deg, #f0b429, #e67e22, #2c3e70); }
+  #invBar { padding: 8px 10px; display: flex; gap: 8px; }
+  .slot { width: 52px; text-align: center; }
+  .slot .ico { width: 40px; height: 40px; margin: 0 auto; border: 2px solid var(--wood); border-radius: 8px;
+    background: #f4e8c4; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .slot .cnt { font-size: 15px; font-weight: bold; margin-top: 1px; }
+  .slot .nm { font-size: 10px; color: #6b4d24; }
+  .slot.hot .ico { outline: 3px solid var(--gold); }
+  #gearBar { position: absolute; top: 118px; left: 10px; padding: 6px 12px; font-size: 14px; font-weight: bold; display: flex; gap: 14px; }
+  #gearBar .off { color: #8a7a5c; }
+  #hintBar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    padding: 6px 16px; font-size: 14px; font-style: italic; white-space: nowrap; }
+  #toasts { position: absolute; top: 172px; left: 50%; transform: translateX(-50%); text-align: center; }
+  .toast { display: inline-block; margin-top: 4px; padding: 4px 14px; font-size: 16px; font-weight: bold;
+    background: rgba(43,29,16,.85); color: #ffe9b0; border-radius: 20px; border: 1px solid var(--gold); }
+  #floaters { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .floater { position: absolute; font-size: 18px; font-weight: bold; color: #ffe9b0;
+    text-shadow: 0 2px 3px #000; animation: rise 1.4s ease-out forwards; white-space: nowrap; }
+  @keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-46px); } }
+  /* ---------- Crafting menu ---------- */
+  #craftMenu { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 640px; max-width: 94vw; padding: 16px 18px; display: none; pointer-events: auto; z-index: 5; }
+  #craftMenu.on { display: block; }
+  #craftMenu h2 { font-size: 22px; text-align: center; letter-spacing: 2px; margin-bottom: 2px; }
+  #craftMenu .sub { text-align: center; font-style: italic; color: #6b4d24; font-size: 13px; margin-bottom: 12px; }
+  .recipe { display: flex; gap: 12px; align-items: center; border: 2px solid var(--wood);
+    border-radius: 10px; background: #f4e8c4; padding: 8px 12px; margin-bottom: 8px; }
+  .recipe .rico { font-size: 30px; width: 44px; text-align: center; }
+  .recipe .rbody { flex: 1; }
+  .recipe .rname { font-size: 17px; font-weight: bold; }
+  .recipe .rdesc { font-size: 13px; color: #5a4630; font-style: italic; }
+  .recipe .rcost { font-size: 14px; font-weight: bold; margin-top: 2px; }
+  .recipe .rcost .lack { color: var(--red); }
+  .recipe button { pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 15px; font-weight: bold;
+    background: var(--wood); color: #ffe9b0; border: 2px solid var(--wood-dark); border-radius: 8px; padding: 8px 14px; }
+  .recipe button:disabled { background: #8a7a5c; border-color: #6b5636; cursor: not-allowed; }
+  .recipe button:not(:disabled):hover { background: #7a5a34; }
+  #craftClose { display: block; margin: 4px auto 0; cursor: pointer; font-family: inherit; font-size: 14px;
+    background: none; border: none; color: #6b4d24; text-decoration: underline; }
+  /* ---------- Screens ---------- */
+  .screen { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 14, 20, .72); z-index: 10; pointer-events: auto; }
+  .screen.on { display: flex; }
+  .card { width: 620px; max-width: 92vw; padding: 26px 30px; text-align: center; }
+  .card h1 { font-size: 42px; letter-spacing: 3px; color: var(--wood-dark); }
+  .card h2 { font-size: 30px; letter-spacing: 2px; color: var(--wood-dark); }
+  .card .story { font-size: 16px; line-height: 1.55; margin: 14px 0; font-style: italic; }
+  .card .keys { font-size: 14px; line-height: 1.7; margin: 10px 0 16px; }
+  .card .keys b { background: var(--wood); color: #ffe9b0; border-radius: 5px; padding: 1px 7px; font-family: monospace; }
+  .bigbtn { cursor: pointer; font-family: inherit; font-size: 20px; font-weight: bold; letter-spacing: 1px;
+    background: var(--wood); color: #ffe9b0; border: 3px solid var(--wood-dark); border-radius: 10px; padding: 12px 30px; }
+  .bigbtn:hover { background: #7a5a34; }
+  .tally { text-align: left; display: inline-block; font-size: 16px; line-height: 1.8; margin: 8px 0 16px; }
+  #fishBar { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%);
+    width: 340px; padding: 10px 14px; display: none; pointer-events: none; z-index: 6; text-align: center; }
+  #fishBar.on { display: block; }
+  #fishTrack { position: relative; height: 16px; background: #6b5636; border: 2px solid var(--wood-dark); border-radius: 8px; margin-top: 6px; }
+  #fishZone { position: absolute; top: 0; bottom: 0; background: #27ae60; border-radius: 6px; }
+  #fishNeedle { position: absolute; top: -4px; bottom: -4px; width: 5px; background: var(--gold); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="hud">
+    <div id="hudTop">
+      <div id="vitals" class="panel">
+        <div id="hearts"></div>
+        <div id="hungerRow"><span>&#127828; Hunger</span><div id="hungerBar"><div id="hungerFill"></div></div></div>
+      </div>
+      <div id="dayBox" class="panel">
+        <div id="dayLabel">Day 1</div>
+        <div id="phaseLabel">Morning</div>
+        <div id="clockBar"><div id="clockFill"></div></div>
+      </div>
+      <div id="invBar" class="panel"></div>
+    </div>
+    <div id="gearBar" class="panel"></div>
+    <div id="toasts"></div>
+    <div id="floaters"></div>
+    <div id="hintBar" class="panel">WASD move &nbsp;·&nbsp; E gather &nbsp;·&nbsp; Click attack &nbsp;·&nbsp; C craft &nbsp;·&nbsp; Shift dash &nbsp;·&nbsp; P pause</div>
+    <div id="fishBar" class="panel">
+      <b>Fishing!</b> Press <b>E</b> when the gold needle is inside the green zone.
+      <div id="fishTrack"><div id="fishZone"></div><div id="fishNeedle"></div></div>
+    </div>
+  </div>
+
+  <div id="craftMenu" class="panel">
+    <h2>&#9874; CRAFTING — Wren's Workbench</h2>
+    <div class="sub">Spend one resource to save another. The night will not wait.</div>
+    <div id="recipes"></div>
+    <button id="craftClose">Close (C)</button>
+  </div>
+
+  <div id="titleScreen" class="screen on">
+    <div class="card panel">
+      <h1>MARROW ISLE</h1>
+      <div class="story">You are <b>Wren</b>, apprentice to the lighthouse keeper. The supply boat
+        foundered in the fog, and the tide left you on Marrow Isle — a small, foggy tidal island
+        where pale-eyed <b>grinners</b> hunt after dark. Gather by daylight. Build before dusk.
+        Survive <b>3 nights</b> until the rescue dawn on Day 4.</div>
+      <div class="keys">
+        <b>W A S D</b> / arrows — move &nbsp; <b>Shift</b> — dash (costs hunger)<br>
+        <b>E</b> — gather / fish / tend fire &nbsp; <b>Click</b> — attack with your spear<br>
+        <b>C</b> — crafting &nbsp; <b>1</b> torch &nbsp; <b>3</b> eat berries &nbsp; <b>4</b> use bandage &nbsp; <b>P</b> — pause
+      </div>
+      <button class="bigbtn" id="startBtn">WASH ASHORE — BEGIN</button>
+      <div class="story" style="font-size:13px;margin-top:12px">Firelight holds the grinners back. Rain soaks the fire. Hunger never stops.</div>
+    </div>
+  </div>
+
+  <div id="overScreen" class="screen">
+    <div class="card panel">
+      <h2>THE FOG TAKES YOU</h2>
+      <div class="story" id="overText">The grinners howl over the empty shore.</div>
+      <div class="tally" id="overTally"></div><br>
+      <button class="bigbtn" id="retryBtn">TRY AGAIN — R</button>
+    </div>
+  </div>
+
+  <div id="winScreen" class="screen">
+    <div class="card panel">
+      <h2>&#9973; RESCUE AT DAWN</h2>
+      <div class="story">On the morning of Day 4 a sail breaks the fog — the rescue boat.
+        Wren waves the lantern, and Marrow Isle lets her go.</div>
+      <div class="tally" id="winTally"></div><br>
+      <button class="bigbtn" id="againBtn">PLAY AGAIN — R</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
